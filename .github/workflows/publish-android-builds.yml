@@ -1,0 +1,54 @@
+name: Publish early Android builds
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download and verify APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          base="https://acs-games.pages.dev/apks"
+          curl -fsSL -o out/Hearthfarer-Android-0.10.8-dev.32.apk "$base/Hearthfarer-Android-0.10.8-dev.32.apk"
+          curl -fsSL -o out/Plot-Damage-Android-0.9.3-dev.66.apk "$base/Plot-Damage-Android-0.9.3-dev.66.apk"
+          curl -fsSL -o out/Code-Teacher-Android-1.0.0-android.2.apk "$base/Code-Teacher-Android-1.0.0-android.2.apk"
+          curl -fsSL -o out/ACS-Repair-Desk-Android-1.1.0-rc.3-android.2.apk "$base/ACS-Repair-Desk-Android-1.1.0-rc.3-android.2.apk"
+          curl -fsSL -o /tmp/crows-00 "$base/Crows-Side-Hustle-Android-0.3.0-godot-full-335.apk.part-00"
+          curl -fsSL -o /tmp/crows-01 "$base/Crows-Side-Hustle-Android-0.3.0-godot-full-335.apk.part-01"
+          cat /tmp/crows-00 /tmp/crows-01 > out/Crows-Side-Hustle-Android-0.3.0-godot-full-335.apk
+          echo 'd0020233eb9c70fd794d14fc9e8d88e3a16528ec44fac28d9a7721c7772523ef  out/Crows-Side-Hustle-Android-0.3.0-godot-full-335.apk' | sha256sum -c -
+          echo '06a0a209b0b462d26501c0d780ee7457f9fcca1c221ded8b92c7199eb94ecbfb  out/Hearthfarer-Android-0.10.8-dev.32.apk' | sha256sum -c -
+          echo '42664a550d75b448b92050edc89033286a44087346077a7c11b6bd3ce0c4415b  out/Plot-Damage-Android-0.9.3-dev.66.apk' | sha256sum -c -
+          echo '32819f53c728ee5d542ef1ec8a650a8ff2270936c09477e91576211debe3eb35  out/Code-Teacher-Android-1.0.0-android.2.apk' | sha256sum -c -
+          echo '1d2ca4d1e5ab0a9b42e0854f8ba609444b34b960d3abf9ba57b7917fa9b26db2  out/ACS-Repair-Desk-Android-1.1.0-rc.3-android.2.apk' | sha256sum -c -
+          ls -l out
+      - name: Create or update release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="early-android-builds-2026-12"
+          notes=$(cat <<'EOF'
+          Early Android test builds for ACS project previews.
+
+          - Crows Side Hustle (Godot full): 0.3.0-godot-full-335, versionCode 335, package com.accidentalcompetencestudios.crowsgodot
+          - Hearthfarer: 0.10.8-dev.32, versionCode 1080032, package com.accidentalcompetence.hearthfarer
+          - Plot Damage: 0.9.3-dev.66, versionCode 904066, package com.accidentalcompetence.plotdamage
+          - Code Teacher: 1.0.0-android.2, versionCode 2, package com.accidentalcompetence.codeteacher
+          - ACS Repair Desk: 1.1.0-rc.3-android.2, versionCode 2, package com.accidentalcompetence.repairdesk
+
+          These are early test builds. Expect rough edges and send feedback through the ACS website.
+          EOF
+          )
+          if gh release view "$tag" --repo jguysick/acs-releases >/dev/null 2>&1; then
+            gh release upload "$tag" out/*.apk --repo jguysick/acs-releases --clobber
+          else
+            gh release create "$tag" out/*.apk --repo jguysick/acs-releases --target main --title "Early Android builds - December 2026" --notes "$notes"
+          fi
+          gh release view "$tag" --repo jguysick/acs-releases --json assets --jq '.assets[] | {name, size, url}'
